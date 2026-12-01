@@ -11,11 +11,15 @@ const inputs = .{
 pub fn main(init: std.process.Init) !void {
     inline for (days, inputs, 1..) |day, input, i| {
         inline for (.{ "result1", "result2" }, 1..) |name, part| {
+            const start = std.Io.Clock.awake.now(init.io);
             const result = @field(day, name)(init.gpa, input);
+            const elapsedNs = start.durationTo(std.Io.Clock.awake.now(init.io)).nanoseconds;
+            const elapsedUs: f64 = @as(f64, @floatFromInt(@as(i64, @intCast(elapsedNs)))) / std.time.ns_per_us;
+
             if (result) |value| {
-                std.debug.print("day{d}.{d}: {d}\n", .{ i, part, value });
+                std.debug.print("day{d}.{d}: {d} ({d:.3}µs)\n", .{ i, part, value, elapsedUs });
             } else {
-                std.debug.print("day{d}.{d}: TODO\n", .{ i, part });
+                std.debug.print("day{d}.{d}: TODO ({d:.3}µs)\n", .{ i, part, elapsedUs });
             }
         }
     }
