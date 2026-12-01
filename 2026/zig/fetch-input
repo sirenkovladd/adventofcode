@@ -14,7 +14,8 @@ Downloads https://adventofcode.com/2026/day/DAY/input to
   -h, --help    show this help
 
 Get AOC_SESSION from your browser's adventofcode.com session cookie.
-Inputs are gitignored; do not commit them or the session cookie.
+Never commit the session cookie. AoC asks that personal puzzle inputs
+not be published in public repositories.
 EOF
 }
 
@@ -82,7 +83,7 @@ printf 'adventofcode.com\tFALSE\t/\tTRUE\t0\tsession\t%s\n' "$AOC_SESSION" > "$c
 url="https://adventofcode.com/2026/day/$day/input"
 
 if ! curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
-        --user-agent "aoc-2026-zeek-input/1.0 (+https://github.com/sirenkovladd/adventofcode)" \
+        --user-agent "aoc-2026-zig-input/1.0 (+https://github.com/sirenkovladd/adventofcode)" \
         --cookie "$cookies" --output "$tmp" "$url"; then
     echo "download failed for $url" >&2
     exit 1

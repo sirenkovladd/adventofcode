@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+expected=$(cat .zig-version)
+installed=$(zig version)
+lower=$(printf '%s\n%s\n' "$expected" "$installed" | sort -V | sed -n '1p')
+
+if [ "$lower" != "$expected" ]; then
+    echo "Zig $expected or newer is required; found $installed" >&2
+    echo "Update with: mise upgrade zig" >&2
+    exit 1
+fi
+
+echo "zig $installed (>= $expected)"
