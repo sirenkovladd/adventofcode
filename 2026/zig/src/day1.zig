@@ -6,7 +6,6 @@ const Top3 = struct {
     counts: [counts_len]u16 = @splat(0),
     seen: [counts_len]bool = @splat(false),
     bestIds: [3]usize = .{ 0, 1, 2 },
-    filled: usize = 0,
     better: *const fn (a: u16, b: u16) bool,
 
     /// Three most common: a bigger count wins.
@@ -28,17 +27,17 @@ const Top3 = struct {
         self.counts[id] = try std.math.add(u16, self.counts[id], 1);
     }
 
-    fn select(self: *Top3) void {
-        self.filled = 0;
+    fn select(self: *Top3) !void {
+        var filled: usize = 0;
         var worstSlot: usize = 0;
 
         for (self.counts, 0..) |count, id| {
             if (!self.seen[id]) continue;
 
-            if (self.filled < 3) {
-                self.bestIds[self.filled] = id;
-                self.filled += 1;
-                if (self.filled == 3) worstSlot = self.indexOfWorst();
+            if (filled < 3) {
+                self.bestIds[filled] = id;
+                filled += 1;
+                if (filled == 3) worstSlot = self.indexOfWorst();
                 continue;
             }
 
@@ -47,6 +46,8 @@ const Top3 = struct {
                 worstSlot = self.indexOfWorst();
             }
         }
+
+        if (filled < 3) return error.NotEnoughDistinctIds;
     }
 
     /// Slot holding the least desirable entry.
@@ -80,8 +81,7 @@ fn topThree(input: []const u8, better: *const fn (a: u16, b: u16) bool) ?usize {
         top3.add(id) catch return null;
     }
 
-    top3.select();
-    if (top3.filled < 3) return null;
+    top3.select() catch return null;
     return top3.product();
 }
 
