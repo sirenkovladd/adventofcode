@@ -18,7 +18,7 @@ pub fn main(init: std.process.Init) !void {
     inline for (days, inputs, 1..) |day, input, i| {
         inline for (.{ "result1", "result2" }, 1..) |name, part| {
             const start = std.Io.Clock.awake.now(init.io);
-            const result = runPart(@field(day, name), init.gpa, input);
+            const result = runPart(@field(day, name), init.arena.allocator(), input);
             const elapsedNs = start.durationTo(std.Io.Clock.awake.now(init.io)).nanoseconds;
             const elapsedUs: f64 = @as(f64, @floatFromInt(@as(i64, @intCast(elapsedNs)))) / std.time.ns_per_us;
 
