@@ -37,7 +37,7 @@ sed "s/__DAY__/$day/g" day-template.zig > "$script"
 
 if [ ! -e "$input" ]; then
     printf 'alpha\nbeta\ngamma\n' > "$input"
-    echo "created $input (sample — replace with your input)"
+    echo "created $input (committed sample; run ./fetch-input $day for your personal local input)"
 else
     echo "kept existing $input"
 fi

@@ -8,7 +8,8 @@ usage() {
 usage: ./fetch-input [--force] DAY
 
 Downloads https://adventofcode.com/2026/day/DAY/input to
-../assert/dayDAY.txt using the AOC_SESSION environment variable.
+../assert/dayDAY.local.txt using the AOC_SESSION environment variable.
+The .local.txt file is gitignored; build.zig prefers it over the sample.
 
   -f, --force   overwrite an existing input file
   -h, --help    show this help
@@ -67,7 +68,7 @@ if [ -z "${AOC_SESSION:-}" ]; then
     exit 1
 fi
 
-out="../assert/day${day}.txt"
+out="../assert/day${day}.local.txt"
 if [ -e "$out" ] && [ "$force" -eq 0 ]; then
     echo "already exists: $out (use --force to overwrite)" >&2
     exit 1

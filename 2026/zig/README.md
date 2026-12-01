@@ -13,50 +13,53 @@ The scaffold accepts days 1–25, so it works regardless of the exact last day.
 ~~~text
 cd 2026/zig
 make check          # zig 0.17.1 (>= 0.17.1)
-zig build run       # day1.1: 3 / day1.2: TODO
+zig build run       # day1.1: <input line count> / day1.2: TODO
 zig build test      # unit tests in src/day1.zig
 ~~~
 
-Day 1 is already scaffolded at src/day1.zig. Its stub prints:
+Day 1 is already scaffolded at src/day1.zig. With the sample input it prints:
 
 ~~~text
 day1.1: 3
 day1.2: TODO
 ~~~
 
-That part1 just counts the lines in ../assert/day1.txt, and part2 is a
-placeholder. Replace both function bodies with the real solutions.
+With your personal input in ../assert/day1.local.txt it prints the real line
+count instead. part1 just counts lines; part2 is a placeholder. Replace both
+function bodies with the real solutions.
 
 ## Daily workflow
 
 ~~~text
 export AOC_SESSION='your adventofcode.com session cookie'
-./fetch-input 2               # writes ../assert/day2.txt
+./fetch-input 2               # writes ../assert/day2.local.txt
 ./new-day 2                   # creates src/day2.zig and updates src/main.zig
 zig build run                 # prints every wired day
 ~~~
 
-Or paste your input into ../assert/dayN.txt yourself. build.zig already adds
-anonymous imports for day1 … day25, so ./new-day only needs to create the
-source/input files and add them to src/main.zig. To rerun a downloaded input,
-use ./fetch-input --force N.
+Or write your personal input to ../assert/dayN.local.txt yourself (it is
+gitignored). build.zig prefers dayN.local.txt when present and falls back to
+the committed sample dayN.txt. It already adds anonymous imports for day1 …
+day25, so ./new-day only needs to create the source/sample files and add them
+to src/main.zig. To rerun a downloaded input, use ./fetch-input --force N.
 
-Inputs live in 2026/assert/dayN.txt. Previous years committed inputs; AoC asks
-that personal puzzle inputs not be published in public repositories. If you
-prefer to follow that, remove your real inputs from git before pushing. Never
-commit AOC_SESSION.
+Committed files under 2026/assert/dayN.txt are small samples, not personal
+inputs. AoC asks that puzzle text and personal inputs not be published in
+public repositories, so real inputs stay in *.local.txt and are never pushed.
+Never commit AOC_SESSION.
 
 ## Layout
 
 ~~~text
 2026/
-  assert/day1.txt          sample input (replace with your real one)
+  assert/day1.txt          committed sample input
+  assert/day1.local.txt     your personal input (gitignored, fetched via Brave)
   zig/
     .mise.toml             pin Zig 0.17.1
     .zig-version           0.17.1
     Makefile               check / run / test / new-day / fetch-input
     README.md              this file
-    build.zig              wires ../assert/dayN.txt via addAnonymousImport
+    build.zig              prefers dayN.local.txt, falls back to dayN.txt
     build.zig.zon          package metadata, min Zig 0.17.1
     check                  version guard
     day-template.zig       copied by ./new-day
