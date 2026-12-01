@@ -4,34 +4,60 @@ const counts_len = 1000;
 
 const Top3 = struct {
     counts: [counts_len]u16 = @splat(0),
+    seen: [counts_len]bool = @splat(false),
     bestIds: [3]usize = .{ 0, 1, 2 },
+    filled: usize = 0,
+    better: *const fn (a: u16, b: u16) bool,
+
+    /// Three most common: a bigger count wins.
+    fn betterHighest(a: u16, b: u16) bool {
+        return a > b;
+    }
+
+    /// Three least common: a smaller count wins.
+    fn betterLowest(a: u16, b: u16) bool {
+        return a < b;
+    }
+
+    fn init(better: *const fn (a: u16, b: u16) bool) Top3 {
+        return .{ .better = better };
+    }
 
     fn add(self: *Top3, id: usize) !void {
+        self.seen[id] = true;
         self.counts[id] = try std.math.add(u16, self.counts[id], 1);
     }
 
     fn select(self: *Top3) void {
-        var worstSlot = self.indexOfWorst();
-        for (self.counts[3..], 3..) |count, id| {
-            const worstId = self.bestIds[worstSlot];
-            const worstCount = self.counts[worstId];
-            if (count > worstCount or (count == worstCount and id < worstId)) {
+        self.filled = 0;
+        var worstSlot: usize = 0;
+
+        for (self.counts, 0..) |count, id| {
+            if (!self.seen[id]) continue;
+
+            if (self.filled < 3) {
+                self.bestIds[self.filled] = id;
+                self.filled += 1;
+                if (self.filled == 3) worstSlot = self.indexOfWorst();
+                continue;
+            }
+
+            if (self.better(count, self.counts[self.bestIds[worstSlot]])) {
                 self.bestIds[worstSlot] = id;
                 worstSlot = self.indexOfWorst();
             }
         }
     }
 
+    /// Slot holding the least desirable entry.
     fn indexOfWorst(self: *const Top3) usize {
         var worstSlot: usize = 0;
         var worstCount: u16 = self.counts[self.bestIds[0]];
-        var worstId: usize = self.bestIds[0];
         for (self.bestIds[1..], 1..) |id, slot| {
             const count = self.counts[id];
-            if (count < worstCount or (count == worstCount and id > worstId)) {
+            if (self.better(worstCount, count)) {
                 worstSlot = slot;
                 worstCount = count;
-                worstId = id;
             }
         }
         return worstSlot;
@@ -42,8 +68,8 @@ const Top3 = struct {
     }
 };
 
-pub fn result1(input: []const u8) ?usize {
-    var top3: Top3 = .{};
+fn topThree(input: []const u8, better: *const fn (a: u16, b: u16) bool) ?usize {
+    var top3 = Top3.init(better);
 
     var tokens = std.mem.tokenizeScalar(u8, input, '\n');
     while (tokens.next()) |token| {
@@ -55,12 +81,16 @@ pub fn result1(input: []const u8) ?usize {
     }
 
     top3.select();
+    if (top3.filled < 3) return null;
     return top3.product();
 }
 
+pub fn result1(input: []const u8) ?usize {
+    return topThree(input, Top3.betterHighest);
+}
+
 pub fn result2(input: []const u8) ?usize {
-    _ = input;
-    return null;
+    return topThree(input, Top3.betterLowest);
 }
 
 const test_example =
@@ -91,6 +121,6 @@ test "part 1 matches puzzle example" {
     try std.testing.expectEqual(186276, result1(test_example).?);
 }
 
-test "part 2 is still TODO" {
-    try std.testing.expectEqual(@as(?usize, null), result2(""));
+test "part 2 matches example (three least common)" {
+    try std.testing.expectEqual(193050, result2(test_example).?);
 }
