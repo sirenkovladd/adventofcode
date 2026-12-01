@@ -8,10 +8,10 @@ const inputs = .{
     @embedFile("day1"),
 };
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     inline for (days, inputs, 1..) |day, input, i| {
         inline for (.{ "result1", "result2" }, 1..) |name, part| {
-            const result = @field(day, name)(input);
+            const result = @field(day, name)(init.gpa, input);
             if (result) |value| {
                 std.debug.print("day{d}.{d}: {d}\n", .{ i, part, value });
             } else {
