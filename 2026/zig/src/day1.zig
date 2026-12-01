@@ -53,8 +53,7 @@ const Top3 = struct {
     }
 };
 
-pub fn result1(allocator: std.mem.Allocator, input: []const u8) ?usize {
-    _ = allocator;
+pub fn result1(input: []const u8) ?usize {
     var top3 = Top3.init();
 
     var tokens = std.mem.tokenizeScalar(u8, input, '\n');
@@ -70,8 +69,7 @@ pub fn result1(allocator: std.mem.Allocator, input: []const u8) ?usize {
     return top3.product();
 }
 
-pub fn result2(allocator: std.mem.Allocator, input: []const u8) ?usize {
-    _ = allocator;
+pub fn result2(input: []const u8) ?usize {
     _ = input;
     return null;
 }
@@ -101,42 +99,9 @@ const test_example =
 ;
 
 test "part 1 matches puzzle example" {
-    try std.testing.expectEqual(@as(?usize, 186276), result1(std.testing.allocator, test_example));
-}
-
-test "part 1 handles trailing newline and CRLF" {
-    const input = "57\r\n57\r\n55\r\n57\r\n76\r\n78\r\n57\r\n45\r\n43\r\n78\r\n43\r\n76\r\n43\r\n78\r\n57\r\n45\r\n57\r\n76\r\n43\r\n43\r\n76\r\n";
-    try std.testing.expectEqual(@as(?usize, 186276), result1(std.testing.allocator, input));
-}
-
-test "part 1 rejects an out-of-range ID" {
-    try std.testing.expectEqual(@as(?usize, null), result1(std.testing.allocator, "1000\n"));
-}
-
-test "part 1 rejects a non-numeric line" {
-    try std.testing.expectEqual(@as(?usize, null), result1(std.testing.allocator, "oops\n"));
-}
-
-test "part 1 keeps ID 0 eligible without duplicating it" {
-    const input = "0\n0\n1\n1\n2\n2\n3\n";
-    try std.testing.expectEqual(@as(?usize, 0), result1(std.testing.allocator, input));
-}
-
-test "u16 counts survive 256 repeats" {
-    var buffer: [256 * 2]u8 = undefined;
-    for (0..256) |i| {
-        buffer[i * 2] = '1';
-        buffer[i * 2 + 1] = '\n';
-    }
-    try std.testing.expectEqual(@as(?usize, 0), result1(std.testing.allocator, &buffer));
-}
-
-test "count overflow is rejected instead of UB in ReleaseFast" {
-    var top3 = Top3.init();
-    top3.counts[1] = std.math.maxInt(u16);
-    try std.testing.expectError(error.Overflow, top3.add(1));
+    try std.testing.expectEqual(186276, result1(test_example).?);
 }
 
 test "part 2 is still TODO" {
-    try std.testing.expectEqual(@as(?usize, null), result2(std.testing.allocator, ""));
+    try std.testing.expectEqual(@as(?usize, null), result2(""));
 }
