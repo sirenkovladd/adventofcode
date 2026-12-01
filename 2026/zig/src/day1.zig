@@ -1,6 +1,6 @@
 // Advent of Code 2026 — Day 1 (Zig)
 // Replace both result functions with your solution. input is the full
-// contents of ../assert/day1.txt, embedded at compile time.
+// contents of ../assert/day1.txt (gitignored personal input), embedded at compile time.
 // Return null while a part is unimplemented; main.zig prints TODO.
 
 pub fn result1(input: []const u8) ?usize {

@@ -2,5 +2,5 @@
 zig-out
 .DS_Store
 
-# Personal Advent of Code inputs (fetched locally, never pushed).
-2026/assert/day*.local.txt
+# Personal Advent of Code inputs (kept locally, never pushed).
+2026/assert/day*.txt
