@@ -5,31 +5,20 @@ const counts_len = 1000;
 const Top3 = struct {
     counts: [counts_len]u16 = @splat(0),
     bestIds: [3]usize = .{ 0, 1, 2 },
-    worstSlot: usize = 0,
-
-    fn init() Top3 {
-        var self = Top3{};
-        self.worstSlot = self.indexOfWorst();
-        return self;
-    }
 
     fn add(self: *Top3, id: usize) !void {
         self.counts[id] = try std.math.add(u16, self.counts[id], 1);
     }
 
     fn select(self: *Top3) void {
-        self.worstSlot = self.indexOfWorst();
+        var worstSlot = self.indexOfWorst();
         for (self.counts[3..], 3..) |count, id| {
-            self.offer(id, count);
-        }
-    }
-
-    fn offer(self: *Top3, id: usize, count: u16) void {
-        const worstCount = self.counts[self.bestIds[self.worstSlot]];
-        const worstId = self.bestIds[self.worstSlot];
-        if (count > worstCount or (count == worstCount and id < worstId)) {
-            self.bestIds[self.worstSlot] = id;
-            self.worstSlot = self.indexOfWorst();
+            const worstId = self.bestIds[worstSlot];
+            const worstCount = self.counts[worstId];
+            if (count > worstCount or (count == worstCount and id < worstId)) {
+                self.bestIds[worstSlot] = id;
+                worstSlot = self.indexOfWorst();
+            }
         }
     }
 
@@ -54,7 +43,7 @@ const Top3 = struct {
 };
 
 pub fn result1(input: []const u8) ?usize {
-    var top3 = Top3.init();
+    var top3: Top3 = .{};
 
     var tokens = std.mem.tokenizeScalar(u8, input, '\n');
     while (tokens.next()) |token| {
