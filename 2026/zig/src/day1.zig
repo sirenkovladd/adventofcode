@@ -6,7 +6,6 @@ const Top3 = struct {
     counts: [counts_len]u16 = @splat(0),
     seen: [counts_len]bool = @splat(false),
     bestIds: [3]usize = .{ 0, 1, 2 },
-    better: *const fn (a: u16, b: u16) bool,
 
     /// Three most common: a bigger count wins.
     fn betterHighest(a: u16, b: u16) bool {
@@ -18,16 +17,12 @@ const Top3 = struct {
         return a < b;
     }
 
-    fn init(better: *const fn (a: u16, b: u16) bool) Top3 {
-        return .{ .better = better };
-    }
-
     fn add(self: *Top3, id: usize) !void {
         self.seen[id] = true;
         self.counts[id] = try std.math.add(u16, self.counts[id], 1);
     }
 
-    fn select(self: *Top3) !void {
+    fn select(self: *Top3, better: *const fn (a: u16, b: u16) bool) !void {
         var filled: usize = 0;
         var worstSlot: usize = 0;
 
@@ -37,13 +32,13 @@ const Top3 = struct {
             if (filled < 3) {
                 self.bestIds[filled] = id;
                 filled += 1;
-                if (filled == 3) worstSlot = self.indexOfWorst();
+                if (filled == 3) worstSlot = self.indexOfWorst(better);
                 continue;
             }
 
-            if (self.better(count, self.counts[self.bestIds[worstSlot]])) {
+            if (better(count, self.counts[self.bestIds[worstSlot]])) {
                 self.bestIds[worstSlot] = id;
-                worstSlot = self.indexOfWorst();
+                worstSlot = self.indexOfWorst(better);
             }
         }
 
@@ -51,12 +46,12 @@ const Top3 = struct {
     }
 
     /// Slot holding the least desirable entry.
-    fn indexOfWorst(self: *const Top3) usize {
+    fn indexOfWorst(self: *const Top3, better: *const fn (a: u16, b: u16) bool) usize {
         var worstSlot: usize = 0;
         var worstCount: u16 = self.counts[self.bestIds[0]];
         for (self.bestIds[1..], 1..) |id, slot| {
             const count = self.counts[id];
-            if (self.better(worstCount, count)) {
+            if (better(worstCount, count)) {
                 worstSlot = slot;
                 worstCount = count;
             }
@@ -70,7 +65,7 @@ const Top3 = struct {
 };
 
 fn topThree(input: []const u8, better: *const fn (a: u16, b: u16) bool) ?usize {
-    var top3 = Top3.init(better);
+    var top3: Top3 = .{};
 
     var tokens = std.mem.tokenizeScalar(u8, input, '\n');
     while (tokens.next()) |token| {
@@ -81,7 +76,7 @@ fn topThree(input: []const u8, better: *const fn (a: u16, b: u16) bool) ?usize {
         top3.add(id) catch return null;
     }
 
-    top3.select() catch return null;
+    top3.select(better) catch return null;
     return top3.product();
 }
 
