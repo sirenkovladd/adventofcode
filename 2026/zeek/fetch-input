@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+usage() {
+    cat <<'EOF'
+usage: ./fetch-input [--force] DAY
+
+Downloads https://adventofcode.com/2026/day/DAY/input to
+../assert/dayDAY.txt using the AOC_SESSION environment variable.
+
+  -f, --force   overwrite an existing input file
+  -h, --help    show this help
+
+Get AOC_SESSION from your browser's adventofcode.com session cookie.
+Inputs are gitignored; do not commit them or the session cookie.
+EOF
+}
+
+force=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -f|--force)
+            force=1
+            shift
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            echo "unknown option: $1" >&2
+            usage
+            exit 2
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+if [ $# -ne 1 ]; then
+    usage
+    exit 2
+fi
+
+day=$1
+case "$day" in
+    ''|*[!0-9]*)
+        echo "day must be a number between 1 and 25" >&2
+        exit 2
+        ;;
+esac
+if [ "$day" -lt 1 ] || [ "$day" -gt 25 ]; then
+    echo "day must be between 1 and 25" >&2
+    exit 2
+fi
+
+if [ -z "${AOC_SESSION:-}" ]; then
+    echo "AOC_SESSION is not set. Export your adventofcode.com session cookie first." >&2
+    exit 1
+fi
+
+out="../assert/day${day}.txt"
+if [ -e "$out" ] && [ "$force" -eq 0 ]; then
+    echo "already exists: $out (use --force to overwrite)" >&2
+    exit 1
+fi
+
+mkdir -p ../assert
+umask 077
+tmp=$(mktemp "${TMPDIR:-/tmp}/aoc-input.XXXXXX")
+cookies=$(mktemp "${TMPDIR:-/tmp}/aoc-cookies.XXXXXX")
+trap 'rm -f "$tmp" "$cookies"' EXIT
+
+printf 'adventofcode.com\tFALSE\t/\tTRUE\t0\tsession\t%s\n' "$AOC_SESSION" > "$cookies"
+url="https://adventofcode.com/2026/day/$day/input"
+
+if ! curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
+        --user-agent "aoc-2026-zeek-input/1.0 (+https://github.com/sirenkovladd/adventofcode)" \
+        --cookie "$cookies" --output "$tmp" "$url"; then
+    echo "download failed for $url" >&2
+    exit 1
+fi
+
+bytes=$(wc -c < "$tmp" | tr -d ' ')
+if [ "$bytes" -eq 0 ]; then
+    echo "download was empty for $url" >&2
+    exit 1
+fi
+
+mv "$tmp" "$out"
+trap - EXIT
+rm -f "$cookies"
+echo "wrote $out ($bytes bytes)"

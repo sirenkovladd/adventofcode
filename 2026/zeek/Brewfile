@@ -1,0 +1,4 @@
+# Zeek 9.0.1 is the current LTS (released 2026-10-26).
+# Homebrew's zeek formula tracks the current stable release; there is no
+# versioned formula to pin. Keep .zeek-version in sync when upgrading.
+brew "zeek"

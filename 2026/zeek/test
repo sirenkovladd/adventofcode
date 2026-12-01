@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+output=$(./run 1 tests/day1.txt)
+printf '%s\n' "$output" | diff -u tests/day1.expected -
+echo "ok: ./run 1 tests/day1.txt"
