@@ -4,8 +4,6 @@ const counts_len = 1000;
 
 const Top3 = struct {
     counts: [counts_len]u16 = @splat(0),
-    seen: [counts_len]bool = @splat(false),
-    bestIds: [3]usize = .{ 0, 1, 2 },
 
     /// Three most common: a bigger count wins.
     fn betterHighest(a: u16, b: u16) bool {
@@ -18,38 +16,14 @@ const Top3 = struct {
     }
 
     fn add(self: *Top3, id: usize) !void {
-        self.seen[id] = true;
         self.counts[id] = try std.math.add(u16, self.counts[id], 1);
     }
 
-    fn select(self: *Top3, better: *const fn (a: u16, b: u16) bool) !void {
-        var filled: usize = 0;
-        var worstSlot: usize = 0;
-
-        for (self.counts, 0..) |count, id| {
-            if (!self.seen[id]) continue;
-
-            if (filled < 3) {
-                self.bestIds[filled] = id;
-                filled += 1;
-                if (filled == 3) worstSlot = self.indexOfWorst(better);
-                continue;
-            }
-
-            if (better(count, self.counts[self.bestIds[worstSlot]])) {
-                self.bestIds[worstSlot] = id;
-                worstSlot = self.indexOfWorst(better);
-            }
-        }
-
-        if (filled < 3) return error.NotEnoughDistinctIds;
-    }
-
     /// Slot holding the least desirable entry.
-    fn indexOfWorst(self: *const Top3, better: *const fn (a: u16, b: u16) bool) usize {
+    fn indexOfWorst(self: *const Top3, bestIds: *const [3]usize, better: *const fn (a: u16, b: u16) bool) usize {
         var worstSlot: usize = 0;
-        var worstCount: u16 = self.counts[self.bestIds[0]];
-        for (self.bestIds[1..], 1..) |id, slot| {
+        var worstCount: u16 = self.counts[bestIds[0]];
+        for (bestIds[1..], 1..) |id, slot| {
             const count = self.counts[id];
             if (better(worstCount, count)) {
                 worstSlot = slot;
@@ -59,8 +33,29 @@ const Top3 = struct {
         return worstSlot;
     }
 
-    fn product(self: *const Top3) usize {
-        return self.bestIds[0] * self.bestIds[1] * self.bestIds[2];
+    /// Fills bestIds and returns the product of the three winning ids.
+    fn select(self: *const Top3, bestIds: *[3]usize, better: *const fn (a: u16, b: u16) bool) !usize {
+        var filled: usize = 0;
+        var worstSlot: usize = 0;
+
+        for (self.counts, 0..) |count, id| {
+            if (count == 0) continue;
+
+            if (filled < 3) {
+                bestIds[filled] = id;
+                filled += 1;
+                if (filled == 3) worstSlot = self.indexOfWorst(bestIds, better);
+                continue;
+            }
+
+            if (better(count, self.counts[bestIds[worstSlot]])) {
+                bestIds[worstSlot] = id;
+                worstSlot = self.indexOfWorst(bestIds, better);
+            }
+        }
+
+        if (filled < 3) return error.NotEnoughDistinctIds;
+        return bestIds[0] * bestIds[1] * bestIds[2];
     }
 };
 
@@ -76,8 +71,8 @@ fn topThree(input: []const u8, better: *const fn (a: u16, b: u16) bool) ?usize {
         top3.add(id) catch return null;
     }
 
-    top3.select(better) catch return null;
-    return top3.product();
+    var bestIds: [3]usize = undefined;
+    return top3.select(&bestIds, better) catch null;
 }
 
 pub fn result1(input: []const u8) ?usize {
@@ -118,4 +113,8 @@ test "part 1 matches puzzle example" {
 
 test "part 2 matches example (three least common)" {
     try std.testing.expectEqual(193050, result2(test_example).?);
+}
+
+test "fewer than three distinct ids yields null" {
+    try std.testing.expectEqual(@as(?usize, null), result1("5\n5\n"));
 }
