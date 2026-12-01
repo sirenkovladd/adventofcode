@@ -20,7 +20,7 @@ const Top3 = struct {
     }
 
     /// Slot holding the least desirable entry.
-    fn indexOfWorst(self: *const Top3, bestIds: *const [3]usize, better: *const fn (a: u16, b: u16) bool) usize {
+    fn indexOfWorst(self: *const Top3, bestIds: *const [3]usize, comptime better: fn (a: u16, b: u16) bool) usize {
         var worstSlot: usize = 0;
         var worstCount: u16 = self.counts[bestIds[0]];
         for (bestIds[1..], 1..) |id, slot| {
@@ -33,8 +33,9 @@ const Top3 = struct {
         return worstSlot;
     }
 
-    /// Fills bestIds and returns the product of the three winning ids.
-    fn select(self: *const Top3, bestIds: *[3]usize, better: *const fn (a: u16, b: u16) bool) !usize {
+    /// Returns the product of the three winning ids.
+    fn select(self: *const Top3, comptime better: fn (a: u16, b: u16) bool) !usize {
+        var bestIds: [3]usize = undefined;
         var filled: usize = 0;
         var worstSlot: usize = 0;
 
@@ -44,13 +45,13 @@ const Top3 = struct {
             if (filled < 3) {
                 bestIds[filled] = id;
                 filled += 1;
-                if (filled == 3) worstSlot = self.indexOfWorst(bestIds, better);
+                if (filled == 3) worstSlot = self.indexOfWorst(&bestIds, better);
                 continue;
             }
 
             if (better(count, self.counts[bestIds[worstSlot]])) {
                 bestIds[worstSlot] = id;
-                worstSlot = self.indexOfWorst(bestIds, better);
+                worstSlot = self.indexOfWorst(&bestIds, better);
             }
         }
 
@@ -59,7 +60,7 @@ const Top3 = struct {
     }
 };
 
-fn topThree(input: []const u8, better: *const fn (a: u16, b: u16) bool) ?usize {
+fn topThree(input: []const u8, comptime better: fn (a: u16, b: u16) bool) ?usize {
     var top3: Top3 = .{};
 
     var tokens = std.mem.tokenizeScalar(u8, input, '\n');
@@ -71,8 +72,7 @@ fn topThree(input: []const u8, better: *const fn (a: u16, b: u16) bool) ?usize {
         top3.add(id) catch return null;
     }
 
-    var bestIds: [3]usize = undefined;
-    return top3.select(&bestIds, better) catch null;
+    return top3.select(better) catch null;
 }
 
 pub fn result1(input: []const u8) ?usize {
