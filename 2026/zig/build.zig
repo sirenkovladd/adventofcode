@@ -4,6 +4,9 @@ fn addDay1Input(b: *std.Build, m: *std.Build.Module) void {
     m.addAnonymousImport("day1", .{
         .root_source_file = b.path("../assert/day1.txt"),
     });
+    m.addAnonymousImport("day2", .{
+        .root_source_file = b.path("../assert/day2.txt"),
+    });
 }
 
 pub fn build(b: *std.Build) void {
