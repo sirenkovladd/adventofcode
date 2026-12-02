@@ -5,11 +5,6 @@ const days = .{
     @import("day2.zig"),
 };
 
-const inputs = .{
-    @embedFile("day1"),
-    @embedFile("day2"),
-};
-
 fn runPart(comptime f: anytype, allocator: std.mem.Allocator, input: []const u8) ?usize {
     const info = @typeInfo(@TypeOf(f)).@"fn";
     if (info.param_types.len == 2) return f(allocator, input);
@@ -18,7 +13,9 @@ fn runPart(comptime f: anytype, allocator: std.mem.Allocator, input: []const u8)
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
-    inline for (days, inputs, 1..) |day, input, i| {
+    inline for (days, 1..) |day, i| {
+        // build.zig imports {"../assert/" ++ @typeName(day) ++ ".txt"} as @typeName(day).
+        const input = @embedFile(@typeName(day));
         inline for (.{ "result1", "result2" }, 1..) |name, part| {
             const start = std.Io.Clock.awake.now(init.io);
             const result = runPart(@field(day, name), allocator, input);
@@ -36,5 +33,4 @@ pub fn main(init: std.process.Init) !void {
 
 test {
     _ = days;
-    _ = inputs;
 }
