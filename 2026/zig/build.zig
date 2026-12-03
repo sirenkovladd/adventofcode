@@ -118,6 +118,9 @@ fn addDays(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         \\    input: []const u8,
         \\};
         \\
+        \\/// The parts a day may have, in order: `result1` is part one.
+        \\const part_names = .{ "result1", "result2" };
+        \\
     ) catch @panic("OOM");
 
     const days_mod = b.createModule(.{});
@@ -151,6 +154,7 @@ fn addDays(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         });
 
         w.print("const day{d} = @import(\"{s}\");\n", .{ number, module }) catch @panic("OOM");
+        w.print("const day{d}_parts = partsOf(day{d});\n", .{ number, number }) catch @panic("OOM");
     }
 
     w.writeAll("\npub const days = [_]Day{\n") catch @panic("OOM");
@@ -158,30 +162,41 @@ fn addDays(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         w.print(
             \\    .{{
             \\        .number = {d},
-            \\        .parts = &.{{
-            \\            .{{ .number = 1, .invoke = partOf(day{d}, "result1") }},
-            \\            .{{ .number = 2, .invoke = partOf(day{d}, "result2") }},
-            \\        }},
+            \\        .parts = &day{d}_parts,
             \\        .input = @embedFile("{s}{d}.input"),
             \\    }},
             \\
-        , .{ number, number, number, day_prefix, number }) catch @panic("OOM");
+        , .{ number, number, day_prefix, number }) catch @panic("OOM");
     }
 
     w.writeAll(
         \\};
         \\
-        \\/// Wraps a day's `resultN`, which may or may not take an allocator, into
-        \\/// the one signature `Part.invoke` has. A part the day has not written yet
-        \\/// still gets an entry, and reports itself as TODO.
-        \\fn partOf(comptime day: anytype, comptime name: []const u8) *const fn (std.mem.Allocator, []const u8) ?usize {
-        \\    if (!@hasDecl(day, name)) return &struct {
-        \\        fn invoke(allocator: std.mem.Allocator, input: []const u8) ?usize {
-        \\            _ = allocator;
-        \\            _ = input;
-        \\            return null;
+        \\/// The parts a day has actually written, in order. A decl it has not
+        \\/// written yet is simply absent, so a half-finished day still builds.
+        \\fn partsOf(comptime day: anytype) [countParts(day)]Part {
+        \\    var parts: [countParts(day)]Part = undefined;
+        \\    var next: usize = 0;
+        \\    inline for (part_names, 1..) |name, number| {
+        \\        if (@hasDecl(day, name)) {
+        \\            parts[next] = .{ .number = number, .invoke = partOf(day, name) };
+        \\            next += 1;
         \\        }
-        \\    }.invoke;
+        \\    }
+        \\    return parts;
+        \\}
+        \\
+        \\fn countParts(comptime day: anytype) usize {
+        \\    var count: usize = 0;
+        \\    inline for (part_names) |name| {
+        \\        if (@hasDecl(day, name)) count += 1;
+        \\    }
+        \\    return count;
+        \\}
+        \\
+        \\/// Wraps a day's `resultN`, which may or may not take an allocator, into
+        \\/// the one signature `Part.invoke` has.
+        \\fn partOf(comptime day: anytype, comptime name: []const u8) *const fn (std.mem.Allocator, []const u8) ?usize {
         \\    return &struct {
         \\        fn invoke(allocator: std.mem.Allocator, input: []const u8) ?usize {
         \\            const f = @field(day, name);
