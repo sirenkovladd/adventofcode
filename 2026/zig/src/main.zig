@@ -24,23 +24,45 @@ pub fn main(init: std.process.Init) !void {
             if (@hasDecl(day.module, name)) {
                 const start = std.Io.Clock.awake.now(init.io);
                 const outcome = invoke(@field(day.module, name), allocator, day.input);
-                const elapsedNs = start.durationTo(std.Io.Clock.awake.now(init.io)).nanoseconds;
-                const elapsedUs: f64 = @as(f64, @floatFromInt(@as(i64, @intCast(elapsedNs)))) / std.time.ns_per_us;
+                const elapsedNs: u64 = @intCast(start.durationTo(std.Io.Clock.awake.now(init.io)).nanoseconds);
+                var time_buf: [16]u8 = undefined;
+                const time = formatDuration(&time_buf, elapsedNs);
 
                 if (outcome) |result| {
                     if (result) |value| {
-                        std.debug.print("day{d}.{d}: {d} ({d:.3}µs)\n", .{ day.number, part, value, elapsedUs });
+                        std.debug.print("day{d}.{d}: {d} ({s})\n", .{ day.number, part, value, time });
                     } else {
-                        std.debug.print("day{d}.{d}: TODO ({d:.3}µs)\n", .{ day.number, part, elapsedUs });
+                        std.debug.print("day{d}.{d}: TODO ({s})\n", .{ day.number, part, time });
                     }
                 } else |err| {
-                    std.debug.print("day{d}.{d}: error: {t} ({d:.3}µs)\n", .{ day.number, part, err, elapsedUs });
+                    std.debug.print("day{d}.{d}: error: {t} ({s})\n", .{ day.number, part, err, time });
                 }
             }
         }
     }
 }
 
+/// The largest unit that keeps the number under 1000: 834ns, 370.417µs,
+/// 29.376ms, 1.234s.
+fn formatDuration(buf: []u8, ns: u64) []const u8 {
+    const value: f64 = @floatFromInt(ns);
+    if (ns < std.time.ns_per_us) return std.fmt.bufPrint(buf, "{d}ns", .{ns}) catch "?ns";
+    if (ns < std.time.ns_per_ms) return std.fmt.bufPrint(buf, "{d:.3}µs", .{value / std.time.ns_per_us}) catch "?µs";
+    if (ns < std.time.ns_per_s) return std.fmt.bufPrint(buf, "{d:.3}ms", .{value / std.time.ns_per_ms}) catch "?ms";
+    return std.fmt.bufPrint(buf, "{d:.3}s", .{value / std.time.ns_per_s}) catch "?s";
+}
+
 test {
     _ = days;
+}
+
+test "formatDuration picks the unit" {
+    var buf: [16]u8 = undefined;
+    try std.testing.expectEqualStrings("0ns", formatDuration(&buf, 0));
+    try std.testing.expectEqualStrings("999ns", formatDuration(&buf, 999));
+    try std.testing.expectEqualStrings("1.000µs", formatDuration(&buf, 1_000));
+    try std.testing.expectEqualStrings("370.417µs", formatDuration(&buf, 370_417));
+    try std.testing.expectEqualStrings("1.000ms", formatDuration(&buf, 1_000_000));
+    try std.testing.expectEqualStrings("29.376ms", formatDuration(&buf, 29_375_792));
+    try std.testing.expectEqualStrings("1.000s", formatDuration(&buf, 1_000_000_000));
 }
