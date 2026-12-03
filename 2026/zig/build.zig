@@ -172,8 +172,16 @@ fn addDays(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         \\};
         \\
         \\/// Wraps a day's `resultN`, which may or may not take an allocator, into
-        \\/// the one signature `Part.invoke` has.
+        \\/// the one signature `Part.invoke` has. A part the day has not written yet
+        \\/// still gets an entry, and reports itself as TODO.
         \\fn partOf(comptime day: anytype, comptime name: []const u8) *const fn (std.mem.Allocator, []const u8) ?usize {
+        \\    if (!@hasDecl(day, name)) return &struct {
+        \\        fn invoke(allocator: std.mem.Allocator, input: []const u8) ?usize {
+        \\            _ = allocator;
+        \\            _ = input;
+        \\            return null;
+        \\        }
+        \\    }.invoke;
         \\    return &struct {
         \\        fn invoke(allocator: std.mem.Allocator, input: []const u8) ?usize {
         \\            const f = @field(day, name);
