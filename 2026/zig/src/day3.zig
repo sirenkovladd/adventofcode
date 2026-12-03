@@ -2,114 +2,108 @@ const std = @import("std");
 
 const Map = struct {
     raw: []const u8,
-    width: usize,
-    height: usize,
+    size: usize,
 
     const Tree = '#';
-    const Return = u32;
 
-    fn init(input: []const u8) Map {
-        // calc w h
-        // (x + 1) * x = input.len
-        // x^2 + x - input.len = 0
-        // x = ( sqr (1 + 4 * input.len) - 1 ) / 2
+    /// Rows are `size` wide, separated by '\n'; only the last one may omit it.
+    fn parse(input: []const u8) !Map {
+        if (input.len == 0) return error.EmptyInput;
 
-        const x = std.math.sqrt(1 + 4 * input.len) / 2; // simplified for usize
+        const size = std.math.sqrt(input.len);
+        // `size * (size + 1)` bytes if the last row ends in a newline, one less
+        // if it does not. Anything else is not a `size` x `size` map.
+        if (input.len != size * (size + 1) - 1 and input.len != size * (size + 1)) return error.NotSquare;
+        for (0..size) |row| {
+            const end = row * (size + 1) + size;
+            if (row == size - 1 and end == input.len) continue;
+            if (end >= input.len or input[end] != '\n') return error.NotSquare;
+        }
 
-        return .{
-            .raw = input,
-            .width = x,
-            .height = x,
-        };
+        return .{ .raw = input, .size = size };
     }
 
     fn isTree(self: *const Map, x: usize, y: usize) bool {
-        const index = y * (self.width + 1) + x;
-        const tree = self.raw[index] == Map.Tree;
-        // std.debug.print("x={} y={} index={} char={c}, isTree={}\n", .{ x, y, index, self.raw[index], tree });
-        return tree;
+        std.debug.assert(x < self.size and y < self.size);
+        const index = y * (self.size + 1) + x;
+        // std.debug.print("x={} y={} index={} char={c}, isTree={}\n", .{ x, y, index, self.raw[index], self.raw[index] == Tree });
+        return self.raw[index] == Tree;
     }
 
-    fn isSquare(self: *const Map, x: usize, y: usize, size: usize) u1 {
-        if (self.isTree(x + size, y) and
-            self.isTree(x, y + size) and
-            self.isTree(x + size, y + size))
-        {
-            return 1;
-        }
-        return 0;
+    /// The other three corners of a grid-aligned square of `side`.
+    fn hasSquare(self: *const Map, x: usize, y: usize, side: usize) bool {
+        return self.isTree(x + side, y) and
+            self.isTree(x, y + side) and
+            self.isTree(x + side, y + side);
     }
 
-    fn isSquareRotate(self: *const Map, x: usize, y: usize, size: usize, rotate: usize) u1 {
-        // std.debug.print("x={}({}) y={}({}) size={} rotate={}\n", .{ x, self.width, y, self.height, size, rotate });
-        if (x + size > self.width + rotate or // x + size - rotate > width
-            x < rotate // x - rotate < 0
-        ) {
-            return 0;
-        }
-        if (self.isTree(x + size - rotate, y + rotate) and
-            self.isTree(x - rotate, y + size - rotate) and
-            self.isTree(x + size - rotate * 2, y + size))
-        {
-            return 1;
-        }
-        return 0;
+    /// The three corners other than (x, y) of a rotated square. `box` is the side
+    /// of the square's bounding box, `rotate` how far the box leans: the corners
+    /// are (x, y), (x + box - rotate, y + rotate), (x - rotate, y + box - rotate)
+    /// and (x + box - 2 * rotate, y + box).
+    fn hasRotatedSquare(self: *const Map, x: usize, y: usize, box: usize, rotate: usize) bool {
+        std.debug.assert(x >= rotate and x + box - rotate < self.size and y + box < self.size);
+        // std.debug.print("x={}({}) y={}({}) box={} rotate={}\n", .{ x, self.size, y, self.size, box, rotate });
+        return self.isTree(x + box - rotate, y + rotate) and
+            self.isTree(x - rotate, y + box - rotate) and
+            self.isTree(x + box - 2 * rotate, y + box);
     }
 
-    fn calcPointSquares(self: *const Map, x: usize, y: usize) Return {
-        const maxSize = @min(self.height - y, self.width - x);
-        var count: u32 = 0;
-        for (1..maxSize) |size| {
-            count += self.isSquare(x, y, size);
+    /// Squares with (x, y) as their top corner, grid-aligned only.
+    fn countAlignedFrom(self: *const Map, x: usize, y: usize) usize {
+        var count: usize = 0;
+        for (1..@min(self.size - y, self.size - x)) |side| {
+            if (self.hasSquare(x, y, side)) count += 1;
         }
         return count;
     }
 
-    fn calcPointSquaresWithRotate(self: *const Map, x: usize, y: usize) Return {
-        const maxSize = @min(self.height - y, self.width - x);
-        var count: u32 = 0;
-        for (1..maxSize) |size| {
-            count += self.isSquare(x, y, size);
-        }
-        if (x > 0) {
-            for (2..self.height - y) |size| {
-                for (1..size) |r| {
-                    const s = self.isSquareRotate(x, y, size, r);
-                    // std.debug.print("x={}({}) y={}({}) size={} rotate={} = {}\n", .{ x, self.width, y, self.height, size, r, s });
-                    count += s;
-                }
+    /// Squares with (x, y) as their top corner, at any rotation.
+    fn countRotatedFrom(self: *const Map, x: usize, y: usize) usize {
+        var count = self.countAlignedFrom(x, y);
+        // A rotated square always leans left of its top corner, so x == 0 has none.
+        if (x == 0) return count;
+
+        // Not `@min(size - y, size - x)` like the aligned loop: the bounding box
+        // hangs left of the top corner, so it can be wider than `size - x` and
+        // still fit. For a given box, only this band of rotations stays on the grid.
+        for (2..self.size - y) |box| {
+            const lowest = if (x + box + 1 > self.size) x + box + 1 - self.size else 1;
+            const highest = @min(box - 1, x);
+            if (lowest > highest) continue;
+            for (lowest..highest + 1) |rotate| {
+                // std.debug.print("x={}({}) y={}({}) box={} rotate={} = {}\n", .{ x, self.size, y, self.size, box, rotate, self.hasRotatedSquare(x, y, box, rotate) });
+                if (self.hasRotatedSquare(x, y, box, rotate)) count += 1;
             }
         }
         return count;
     }
 
-    fn calcSquares(self: *const Map, comptime calcPointSquaresFn: fn (self: *const Map, x: usize, y: usize) Return) Return {
-        var count: u32 = 0;
-        for (0..self.height - 1) |h| {
-            for (0..self.width - 1) |w| {
-                if (self.isTree(w, h)) {
-                    count += calcPointSquaresFn(self, w, h);
-                }
+    fn countAll(self: *const Map, comptime fromAnchor: fn (self: *const Map, x: usize, y: usize) usize) usize {
+        var count: usize = 0;
+        for (0..self.size - 1) |y| {
+            for (0..self.size - 1) |x| {
+                if (self.isTree(x, y)) count += fromAnchor(self, x, y);
             }
         }
         return count;
     }
 };
 
-pub fn result1(input: []const u8) ?usize {
-    const map: Map = .init(input);
-    return map.calcSquares(Map.calcPointSquares);
+pub fn result1(input: []const u8) !usize {
+    const map = try Map.parse(input);
+    return map.countAll(Map.countAlignedFrom);
 }
 
-pub fn result2(input: []const u8) ?usize {
-    const map: Map = .init(input);
-    return map.calcSquares(Map.calcPointSquaresWithRotate);
+pub fn result2(input: []const u8) !usize {
+    const map = try Map.parse(input);
+    return map.countAll(Map.countRotatedFrom);
 }
 
 test "part 1 example" {
     // std.debug.print("\n", .{});
     // Each of these small maps contains one square.
-    try std.testing.expectEqual(@as(?usize, 1), result1(
+    try std.testing.expectEqual(1, try result1(
         \\#...#
         \\.....
         \\.....
@@ -117,7 +111,7 @@ test "part 1 example" {
         \\#...#
     ));
 
-    try std.testing.expectEqual(@as(?usize, 1), result1(
+    try std.testing.expectEqual(1, try result1(
         \\.#..#
         \\.....
         \\.....
@@ -125,7 +119,7 @@ test "part 1 example" {
         \\.....
     ));
 
-    try std.testing.expectEqual(@as(?usize, 1), result1(
+    try std.testing.expectEqual(1, try result1(
         \\.....
         \\.....
         \\.##..
@@ -133,7 +127,7 @@ test "part 1 example" {
         \\.....
     ));
 
-    try std.testing.expectEqual(@as(?usize, 1), result1(
+    try std.testing.expectEqual(1, try result1(
         \\#.###
         \\.##.#
         \\##.##
@@ -142,14 +136,14 @@ test "part 1 example" {
     ));
 
     // These maps each contain two squares.
-    try std.testing.expectEqual(@as(?usize, 2), result1(
+    try std.testing.expectEqual(2, try result1(
         \\#..#
         \\.##.
         \\.##.
         \\#..#
     ));
 
-    try std.testing.expectEqual(@as(?usize, 2), result1(
+    try std.testing.expectEqual(2, try result1(
         \\#...#
         \\.....
         \\..#.#
@@ -157,7 +151,7 @@ test "part 1 example" {
         \\#.#.#
     ));
 
-    try std.testing.expectEqual(@as(?usize, 2), result1(
+    try std.testing.expectEqual(2, try result1(
         \\#...#..
         \\.......
         \\..#...#
@@ -167,7 +161,7 @@ test "part 1 example" {
         \\..#...#
     ));
 
-    try std.testing.expectEqual(@as(?usize, 2), result1(
+    try std.testing.expectEqual(2, try result1(
         \\.##..
         \\.##.#
         \\.....
@@ -176,7 +170,7 @@ test "part 1 example" {
     ));
 
     // Four small squares and one large one.
-    try std.testing.expectEqual(@as(?usize, 5), result1(
+    try std.testing.expectEqual(5, try result1(
         \\#.#.#
         \\.....
         \\#.#.#
@@ -185,7 +179,7 @@ test "part 1 example" {
     ));
 
     // Every corner pair of a 5x5 grid of trees.
-    try std.testing.expectEqual(@as(?usize, 30), result1(
+    try std.testing.expectEqual(30, try result1(
         \\#####
         \\#####
         \\#####
@@ -194,8 +188,19 @@ test "part 1 example" {
     ));
 }
 
-test "isSquareRotate finds a rotated square away from the left edge" {
-    const map: Map = .init(
+test "a row of the wrong width is rejected" {
+    try std.testing.expectError(error.NotSquare, result1(
+        \\#...
+        \\#...
+        \\....
+        \\....
+        \\....
+    ));
+    try std.testing.expectError(error.EmptyInput, result1(""));
+}
+
+test "hasRotatedSquare finds a rotated square away from the left edge" {
+    const map = try Map.parse(
         \\..#....
         \\....#..
         \\.#....#
@@ -205,12 +210,12 @@ test "isSquareRotate finds a rotated square away from the left edge" {
         \\....#..
     );
     // corners: (4,1) (6,2) (3,3) (5,4) — a square of side sqrt(5)
-    try std.testing.expectEqual(1, map.isSquareRotate(4, 1, 3, 1));
+    try std.testing.expect(map.hasRotatedSquare(4, 1, 3, 1));
 }
 
 test "part 2 example" {
     // Each of these maps contains one square (now at any rotation).
-    try std.testing.expectEqual(@as(?usize, 1), result2(
+    try std.testing.expectEqual(1, try result2(
         \\#...#
         \\.....
         \\.....
@@ -218,7 +223,7 @@ test "part 2 example" {
         \\#...#
     ));
 
-    try std.testing.expectEqual(@as(?usize, 1), result2(
+    try std.testing.expectEqual(1, try result2(
         \\.#...
         \\....#
         \\.....
@@ -226,7 +231,7 @@ test "part 2 example" {
         \\...#.
     ));
 
-    try std.testing.expectEqual(@as(?usize, 1), result2(
+    try std.testing.expectEqual(1, try result2(
         \\..#..
         \\.....
         \\#...#
@@ -234,7 +239,7 @@ test "part 2 example" {
         \\..#..
     ));
 
-    try std.testing.expectEqual(@as(?usize, 1), result2(
+    try std.testing.expectEqual(1, try result2(
         \\....#..
         \\.......
         \\#......
@@ -245,7 +250,7 @@ test "part 2 example" {
     ));
 
     // These maps each contain six squares (four small, a medium, a large).
-    try std.testing.expectEqual(@as(?usize, 6), result2(
+    try std.testing.expectEqual(6, try result2(
         \\#..#..#
         \\.......
         \\.......
@@ -255,7 +260,7 @@ test "part 2 example" {
         \\#..#..#
     ));
 
-    try std.testing.expectEqual(@as(?usize, 6), result2(
+    try std.testing.expectEqual(6, try result2(
         \\..#....
         \\....#..
         \\.#....#
@@ -265,7 +270,7 @@ test "part 2 example" {
         \\....#..
     ));
 
-    try std.testing.expectEqual(@as(?usize, 5), result2(
+    try std.testing.expectEqual(5, try result2(
         \\#.###
         \\.##.#
         \\##.##
@@ -274,7 +279,7 @@ test "part 2 example" {
     ));
 
     // Every square of a 7x7 grid of trees.
-    try std.testing.expectEqual(@as(?usize, 196), result2(
+    try std.testing.expectEqual(196, try result2(
         \\#######
         \\#######
         \\#######

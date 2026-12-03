@@ -109,7 +109,7 @@ fn addDays(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         \\/// can be a plain slice instead of a comptime tuple.
         \\pub const Part = struct {
         \\    number: u16,
-        \\    invoke: *const fn (allocator: std.mem.Allocator, input: []const u8) ?usize,
+        \\    invoke: *const fn (allocator: std.mem.Allocator, input: []const u8) anyerror!?usize,
         \\};
         \\
         \\pub const Day = struct {
@@ -194,14 +194,19 @@ fn addDays(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         \\    return count;
         \\}
         \\
-        \\/// Wraps a day's `resultN`, which may or may not take an allocator, into
-        \\/// the one signature `Part.invoke` has.
-        \\fn partOf(comptime day: anytype, comptime name: []const u8) *const fn (std.mem.Allocator, []const u8) ?usize {
+        \\/// Wraps a day's `resultN` into the one signature `Part.invoke` has: it
+        \\/// may or may not take an allocator, and may answer with `?usize`, `!usize`
+        \\/// or a plain `usize`. All three become `!?usize`.
+        \\fn partOf(comptime day: anytype, comptime name: []const u8) *const fn (std.mem.Allocator, []const u8) anyerror!?usize {
         \\    return &struct {
-        \\        fn invoke(allocator: std.mem.Allocator, input: []const u8) ?usize {
+        \\        fn invoke(allocator: std.mem.Allocator, input: []const u8) anyerror!?usize {
         \\            const f = @field(day, name);
-        \\            if (@typeInfo(@TypeOf(f)).@"fn".param_types.len == 2) return f(allocator, input);
-        \\            return f(input);
+        \\            const result = if (@typeInfo(@TypeOf(f)).@"fn".param_types.len == 2) f(allocator, input) else f(input);
+        \\            return switch (@typeInfo(@TypeOf(result))) {
+        \\                .error_union => try result,
+        \\                .optional => result,
+        \\                else => result,
+        \\            };
         \\        }
         \\    }.invoke;
         \\}
