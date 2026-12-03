@@ -1,22 +1,30 @@
 const std = @import("std");
 
-/// Inputs live in "../assert/dayN.txt" and are imported into the day modules as
-/// "dayN", so `@embedFile(@typeName(@import("dayN.zig")))` finds the right file
-/// without anything listing the days twice.
+/// A day is "src/day<N>.zig" plus its puzzle input "../assert/day<N>.txt".
+const day_prefix = "day";
+const day_ext = ".zig";
 const input_dir = "../assert";
-const input_prefix = "day";
 const input_ext = ".txt";
+
+/// Days live in 1..=25, so a fixed bound avoids allocator bookkeeping.
+const max_days = 25;
+
+/// The generated module main.zig imports.
+const days_module_name = "build:days";
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+
+    const test_step = b.step("test", "Run unit tests");
+    const days_mod = addDays(b, target, optimize, test_step);
 
     const root_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
     });
-    addDayInputs(b, root_mod);
+    root_mod.addImport(days_module_name, days_mod);
 
     const exe = b.addExecutable(.{
         .name = "aoc2026",
@@ -34,46 +42,151 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    addDayInputs(b, test_mod);
-    const unit_tests = b.addTest(.{
+    test_mod.addImport(days_module_name, days_mod);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{
         .root_module = test_mod,
-    });
-    const run_unit_tests = b.addRunArtifact(unit_tests);
-    const test_step = b.step("test", "Run unit tests");
-    test_step.dependOn(&run_unit_tests.step);
+    })).step);
 }
 
-/// Imports every "<input_dir>/dayN.txt" as "dayN".
-fn addDayInputs(b: *std.Build, m: *std.Build.Module) void {
+/// Discovers every "src/dayN.zig", imports it as "day<N>" with its input as
+/// "day<N>.input", and generates the "build:days" module main.zig iterates.
+fn addDays(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, test_step: *std.Build.Step) *std.Build.Module {
     const io = b.graph.io;
-    const dir_path = b.pathJoin(&.{ std.fs.path.dirname(@src().file) orelse ".", input_dir });
+    const root = std.fs.path.dirname(@src().file) orelse ".";
+    const src_path = b.pathJoin(&.{ root, "src" });
+    const input_path = b.pathJoin(&.{ root, input_dir });
 
-    // Adding or deleting an input has to re-run this script; a cached run would
-    // keep serving the old import table.
-    b.dependOnDirectoryContents(b.path(dir_path));
+    // Adding or deleting a day or an input has to re-run this script; a cached
+    // run would keep serving the old import table.
+    b.dependOnDirectoryContents(b.path(src_path));
+    b.dependOnDirectoryContents(b.path(input_path));
 
-    var dir = std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true }) catch |err| {
-        std.debug.panic("open {q}: {t} (run `zig build` from the directory holding build.zig)", .{ dir_path, err });
+    var days: [max_days]u16 = undefined;
+    var count: usize = 0;
+    var src_dir = std.Io.Dir.cwd().openDir(io, src_path, .{ .iterate = true }) catch |err| {
+        std.debug.panic("open {q}: {t} (run `zig build` from the directory holding build.zig)", .{ src_path, err });
     };
-    defer dir.close(io);
+    defer src_dir.close(io);
 
-    var it = dir.iterate();
+    var it = src_dir.iterate();
     while (it.next(io) catch |err| {
-        std.debug.panic("iterate {q}: {t}", .{ dir_path, err });
+        std.debug.panic("iterate {q}: {t}", .{ src_path, err });
     }) |entry| {
         if (entry.kind != .file and entry.kind != .sym_link) continue;
-        if (!std.mem.endsWith(u8, entry.name, input_ext)) continue;
-
-        const stem = entry.name[0 .. entry.name.len - input_ext.len];
-        if (stem.len <= input_prefix.len) continue;
-        if (!std.mem.startsWith(u8, stem, input_prefix)) continue;
-        const digits = stem[input_prefix.len..];
+        if (!std.mem.endsWith(u8, entry.name, day_ext)) continue;
+        const stem = entry.name[0 .. entry.name.len - day_ext.len];
+        if (stem.len <= day_prefix.len) continue;
+        if (!std.mem.startsWith(u8, stem, day_prefix)) continue;
+        const digits = stem[day_prefix.len..];
         if (!allDigits(digits)) continue;
-
-        m.addAnonymousImport(stem, .{
-            .root_source_file = b.path(b.pathJoin(&.{ dir_path, entry.name })),
-        });
+        const number = std.fmt.parseInt(u16, digits, 10) catch continue;
+        if (number == 0 or number > max_days) continue;
+        days[count] = number;
+        count += 1;
     }
+    // Directory order is arbitrary; the days must run in order.
+    std.mem.sort(u16, days[0..count], {}, std.sort.asc(u16));
+
+    var input_dir_handle = std.Io.Dir.cwd().openDir(io, input_path, .{}) catch |err| {
+        std.debug.panic("open {q}: {t}", .{ input_path, err });
+    };
+    defer input_dir_handle.close(io);
+    var abs_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const abs_len = input_dir_handle.realPath(io, &abs_buf) catch |err| {
+        std.debug.panic("realpath {q}: {t}", .{ input_path, err });
+    };
+    const abs_input_dir = abs_buf[0..abs_len];
+
+    var gen: std.Io.Writer.Allocating = .init(b.allocator);
+    const w = &gen.writer;
+    w.writeAll(
+        \\//! Generated by build.zig from src/dayN.zig and ../assert/dayN.txt.
+        \\//! Do not edit; change the generator or the day modules instead.
+        \\
+        \\const std = @import("std");
+        \\
+        \\/// One half of a day, adapted to a single runtime signature so the days
+        \\/// can be a plain slice instead of a comptime tuple.
+        \\pub const Part = struct {
+        \\    number: u16,
+        \\    invoke: *const fn (allocator: std.mem.Allocator, input: []const u8) ?usize,
+        \\};
+        \\
+        \\pub const Day = struct {
+        \\    number: u16,
+        \\    parts: []const Part,
+        \\    input: []const u8,
+        \\};
+        \\
+    ) catch @panic("OOM");
+
+    const days_mod = b.createModule(.{});
+    for (days[0..count]) |number| {
+        const module = b.fmt("{s}{d}", .{ day_prefix, number });
+        const input_module = b.fmt("{s}.input", .{module});
+        const day_file = b.fmt("{s}{d}{s}", .{ day_prefix, number, day_ext });
+        const input_file = b.fmt("{s}{d}{s}", .{ day_prefix, number, input_ext });
+
+        const day_mod = b.createModule(.{
+            .root_source_file = b.path(b.pathJoin(&.{ src_path, day_file })),
+            .target = target,
+            .optimize = optimize,
+        });
+        days_mod.addImport(module, day_mod);
+        // A day is its own module, so its tests are not collected by the root
+        // module's test build; give every day its own test artifact.
+        test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = day_mod })).step);
+        const found = if (input_dir_handle.statFile(io, input_file, .{})) |_| true else |err| switch (err) {
+            error.FileNotFound => false,
+            else => std.debug.panic("stat {q}/{s}: {t}", .{ input_path, input_file, err }),
+        };
+        // A day without its input cannot be embedded; name the file rather than
+        // letting the compiler report a bare FileNotFound.
+        if (!found) std.debug.panic(
+            "missing puzzle input for src/{s}: save it to {s}/{s}",
+            .{ day_file, abs_input_dir, input_file },
+        );
+        days_mod.addAnonymousImport(input_module, .{
+            .root_source_file = b.path(b.pathJoin(&.{ input_path, input_file })),
+        });
+
+        w.print("const day{d} = @import(\"{s}\");\n", .{ number, module }) catch @panic("OOM");
+    }
+
+    w.writeAll("\npub const days = [_]Day{\n") catch @panic("OOM");
+    for (days[0..count]) |number| {
+        w.print(
+            \\    .{{
+            \\        .number = {d},
+            \\        .parts = &.{{
+            \\            .{{ .number = 1, .invoke = partOf(day{d}, "result1") }},
+            \\            .{{ .number = 2, .invoke = partOf(day{d}, "result2") }},
+            \\        }},
+            \\        .input = @embedFile("{s}{d}.input"),
+            \\    }},
+            \\
+        , .{ number, number, number, day_prefix, number }) catch @panic("OOM");
+    }
+
+    w.writeAll(
+        \\};
+        \\
+        \\/// Wraps a day's `resultN`, which may or may not take an allocator, into
+        \\/// the one signature `Part.invoke` has.
+        \\fn partOf(comptime day: anytype, comptime name: []const u8) *const fn (std.mem.Allocator, []const u8) ?usize {
+        \\    return &struct {
+        \\        fn invoke(allocator: std.mem.Allocator, input: []const u8) ?usize {
+        \\            const f = @field(day, name);
+        \\            if (@typeInfo(@TypeOf(f)).@"fn".param_types.len == 2) return f(allocator, input);
+        \\            return f(input);
+        \\        }
+        \\    }.invoke;
+        \\}
+        \\
+    ) catch @panic("OOM");
+
+    days_mod.root_source_file = b.addWriteFiles().add("days.zig", gen.written());
+    return days_mod;
 }
 
 fn allDigits(text: []const u8) bool {
