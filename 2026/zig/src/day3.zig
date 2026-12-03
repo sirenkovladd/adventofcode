@@ -66,9 +66,12 @@ const Map = struct {
 
         // Not `@min(size - y, size - x)` like the aligned loop: the bounding box
         // hangs left of the top corner, so it can be wider than `size - x` and
-        // still fit. For a given box, only this band of rotations stays on the grid.
+        // still fit. For a given box, the rotations that keep the corners on the
+        // grid are `[max(1, x + box + 1 - size), min(box - 1, x)]`: below the
+        // first the right corner runs off the row, above the second the left one
+        // runs off the map.
         for (2..self.size - y) |box| {
-            const lowest = if (x + box + 1 > self.size) x + box + 1 - self.size else 1;
+            const lowest = @max(1, x + box + 1 -| self.size);
             const highest = @min(box - 1, x);
             if (lowest > highest) continue;
             for (lowest..highest + 1) |rotate| {
