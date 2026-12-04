@@ -18,6 +18,10 @@ fn invoke(comptime f: anytype, allocator: std.mem.Allocator, input: []const u8) 
 }
 
 pub fn main(init: std.process.Init) !void {
+    var buffer: [1024]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    const writer = &stdout.interface;
+
     const allocator = init.arena.allocator();
     inline for (days) |day| {
         inline for (part_names, 1..) |name, part| {
@@ -30,13 +34,14 @@ pub fn main(init: std.process.Init) !void {
 
                 if (outcome) |result| {
                     if (result) |value| {
-                        std.debug.print("day{d}.{d}: {d} ({s})\n", .{ day.number, part, value, time });
+                        try writer.print("day{d}.{d}: {d} ({s})\n", .{ day.number, part, value, time });
                     } else {
-                        std.debug.print("day{d}.{d}: TODO ({s})\n", .{ day.number, part, time });
+                        try writer.print("day{d}.{d}: TODO ({s})\n", .{ day.number, part, time });
                     }
                 } else |err| {
-                    std.debug.print("day{d}.{d}: error: {t} ({s})\n", .{ day.number, part, err, time });
+                    try writer.print("day{d}.{d}: error: {t} ({s})\n", .{ day.number, part, err, time });
                 }
+                try writer.flush();
             }
         }
     }
