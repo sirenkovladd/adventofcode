@@ -1,7 +1,5 @@
 const std = @import("std");
 
-var file_contents = @embedFile("assert/day4.txt").*;
-
 const Result = u64;
 const possibleNeighbors = 4;
 
@@ -118,14 +116,16 @@ fn calculate(comptime needToRemove: bool, input: if (needToRemove) []u8 else []c
     return res;
 }
 
-pub fn result1() Result {
-    return calculate(false, &file_contents); // 1578
+pub fn result1(input: []const u8) Result {
+    return calculate(false, input); // 1578
 }
 
-pub fn result2() Result {
+pub fn result2(allocator: std.mem.Allocator, input: []const u8) !Result {
+    // Part two consumes the grid it reads, so work on a copy of the input.
+    const grid = try allocator.dupe(u8, input);
     var result: Result = 0;
     while (true) {
-        const count = calculate(true, &file_contents);
+        const count = calculate(true, grid);
         if (count == 0) break;
         result += count;
     }

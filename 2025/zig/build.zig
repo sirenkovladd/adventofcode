@@ -1,54 +1,158 @@
 const std = @import("std");
 
-// Although this function looks imperative, note that its job is to
-// declaratively construct a build graph that will be executed by an external
-// runner.
+/// A day is "src/day<N>.zig" plus its puzzle input "../assert/day<N>.txt".
+const day_prefix = "day";
+const day_ext = ".zig";
+const input_dir = "../assert";
+const input_ext = ".txt";
+
+/// Days live in 1..=25, so a fixed bound avoids allocator bookkeeping.
+const max_days = 25;
+
+/// The generated module main.zig imports.
+const days_module_name = "build:days";
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
-    const rootModule = b.createModule(.{
+    const test_step = b.step("test", "Run unit tests");
+    const days_mod = addDays(b, target, optimize, test_step);
+
+    const root_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
     });
+    root_mod.addImport(days_module_name, days_mod);
+
     const exe = b.addExecutable(.{
-        .name = "zig",
-        .root_module = rootModule,
+        .name = "aoc2025",
+        .root_module = root_mod,
     });
-
-    // add assert files
-    var iterator = blk: {
-        var assertFolder = std.fs.cwd().openDir("../assert/", .{}) catch unreachable;
-        break :blk assertFolder.iterate();
-    };
-    var cwd_relative: [30]u8 = undefined;
-    const assertFolder = "../assert/";
-    @memcpy(cwd_relative[0..assertFolder.len], assertFolder);
-
     b.installArtifact(exe);
 
-    const run_cmd = b.addRunArtifact(exe);
-    run_cmd.step.dependOn(b.getInstallStep());
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
-
     const run_step = b.step("run", "Run the app");
+    const run_cmd = b.addRunArtifact(exe);
     run_step.dependOn(&run_cmd.step);
-    const exe_unit_tests = b.addTest(.{
-        .root_module = rootModule,
+    run_cmd.step.dependOn(b.getInstallStep());
+
+    const test_mod = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
     });
-    while (iterator.next() catch unreachable) |file| {
-        if (file.kind == .file) {
-            @memcpy(cwd_relative[assertFolder.len .. assertFolder.len + file.name.len], file.name);
-            exe.root_module.addAnonymousImport(cwd_relative[3 .. assertFolder.len + file.name.len], .{ .root_source_file = .{ .cwd_relative = cwd_relative[0 .. assertFolder.len + file.name.len] } });
-            // exe_unit_tests.root_module.addAnonymousImport(cwd_relative[3 .. assertFolder.len + file.name.len], .{ .root_source_file = .{ .cwd_relative = cwd_relative[0 .. assertFolder.len + file.name.len] } });
-        }
+    test_mod.addImport(days_module_name, days_mod);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{
+        .root_module = test_mod,
+    })).step);
+}
+
+/// Discovers every "src/dayN.zig", imports it as "day<N>" with its input as
+/// "day<N>.input", and generates the "build:days" module: just the day numbers,
+/// the modules and the embedded inputs. Everything else lives in main.zig.
+fn addDays(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, test_step: *std.Build.Step) *std.Build.Module {
+    const io = b.graph.io;
+    const root = std.fs.path.dirname(@src().file) orelse ".";
+    const src_path = b.pathJoin(&.{ root, "src" });
+    const input_path = b.pathJoin(&.{ root, input_dir });
+
+    // Adding or deleting a day or an input has to re-run this script; a cached
+    // run would keep serving the old import table.
+    b.dependOnDirectoryContents(b.path(src_path));
+    b.dependOnDirectoryContents(b.path(input_path));
+
+    var days: [max_days]u16 = undefined;
+    var count: usize = 0;
+    var src_dir = std.Io.Dir.cwd().openDir(io, src_path, .{ .iterate = true }) catch |err| {
+        std.debug.panic("open {q}: {t} (run `zig build` from the directory holding build.zig)", .{ src_path, err });
+    };
+    defer src_dir.close(io);
+
+    var it = src_dir.iterate();
+    while (it.next(io) catch |err| {
+        std.debug.panic("iterate {q}: {t}", .{ src_path, err });
+    }) |entry| {
+        if (entry.kind != .file and entry.kind != .sym_link) continue;
+        if (!std.mem.endsWith(u8, entry.name, day_ext)) continue;
+        const stem = entry.name[0 .. entry.name.len - day_ext.len];
+        if (stem.len <= day_prefix.len) continue;
+        if (!std.mem.startsWith(u8, stem, day_prefix)) continue;
+        const digits = stem[day_prefix.len..];
+        if (!allDigits(digits)) continue;
+        const number = std.fmt.parseInt(u16, digits, 10) catch continue;
+        if (number == 0 or number > max_days) continue;
+        days[count] = number;
+        count += 1;
     }
+    // Directory order is arbitrary; the days must run in order.
+    std.mem.sort(u16, days[0..count], {}, std.sort.asc(u16));
 
-    const run_exe_unit_tests = b.addRunArtifact(exe_unit_tests);
+    var input_dir_handle = std.Io.Dir.cwd().openDir(io, input_path, .{}) catch |err| {
+        std.debug.panic("open {q}: {t}", .{ input_path, err });
+    };
+    defer input_dir_handle.close(io);
+    var abs_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const abs_len = input_dir_handle.realPath(io, &abs_buf) catch |err| {
+        std.debug.panic("realpath {q}: {t}", .{ input_path, err });
+    };
+    const abs_input_dir = abs_buf[0..abs_len];
 
-    const test_step = b.step("test", "Run unit tests");
-    test_step.dependOn(&run_exe_unit_tests.step);
+    var gen: std.Io.Writer.Allocating = .init(b.allocator);
+    const w = &gen.writer;
+    w.writeAll(
+        \\//! Generated by build.zig from src/dayN.zig and ../assert/dayN.txt.
+        \\//! Do not edit; change the generator or the day modules instead.
+        \\
+        \\pub const days = [_]struct {
+        \\    number: u16,
+        \\    module: type,
+        \\    input: []const u8,
+        \\}{
+        \\
+    ) catch @panic("OOM");
+
+    const days_mod = b.createModule(.{});
+    for (days[0..count]) |number| {
+        const module = b.fmt("{s}{d}", .{ day_prefix, number });
+        const input_module = b.fmt("{s}.input", .{module});
+        const day_file = b.fmt("{s}{d}{s}", .{ day_prefix, number, day_ext });
+        const input_file = b.fmt("{s}{d}{s}", .{ day_prefix, number, input_ext });
+
+        const day_mod = b.createModule(.{
+            .root_source_file = b.path(b.pathJoin(&.{ src_path, day_file })),
+            .target = target,
+            .optimize = optimize,
+        });
+        days_mod.addImport(module, day_mod);
+        // A day is its own module, so its tests are not collected by the root
+        // module's test build; give every day its own test artifact.
+        test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = day_mod })).step);
+        const found = if (input_dir_handle.statFile(io, input_file, .{})) |_| true else |err| switch (err) {
+            error.FileNotFound => false,
+            else => std.debug.panic("stat {q}/{s}: {t}", .{ input_path, input_file, err }),
+        };
+        // A day without its input cannot be embedded; name the file rather than
+        // letting the compiler report a bare FileNotFound.
+        if (!found) std.debug.panic(
+            "missing puzzle input for src/{s}: save it to {s}/{s}",
+            .{ day_file, abs_input_dir, input_file },
+        );
+        days_mod.addAnonymousImport(input_module, .{
+            .root_source_file = b.path(b.pathJoin(&.{ input_path, input_file })),
+        });
+
+        w.print("    .{{ .number = {d}, .module = @import(\"{s}\"), .input = @embedFile(\"{s}\") }},\n", .{
+            number, module, input_module,
+        }) catch @panic("OOM");
+    }
+    w.writeAll("};\n") catch @panic("OOM");
+
+    days_mod.root_source_file = b.addWriteFiles().add("days.zig", gen.written());
+    return days_mod;
+}
+
+fn allDigits(text: []const u8) bool {
+    for (text) |ch| if (!std.ascii.isDigit(ch)) return false;
+    return text.len > 0;
 }

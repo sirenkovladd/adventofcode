@@ -1,7 +1,5 @@
 const std = @import("std");
 
-const file_contents = @embedFile("assert/day1.txt");
-
 const Position = i16;
 
 const ProcessResult = struct { clicks: u32, newPos: Position };
@@ -55,12 +53,12 @@ fn calculate(process: fn (Position, Position) ProcessResult, startPos: Position,
     return res;
 }
 
-pub fn result1() !u32 {
-    return calculate(process1, 50, file_contents); // 1007
+pub fn result1(input: []const u8) !u32 {
+    return calculate(process1, 50, input); // 1007
 }
 
-pub fn result2() !u32 {
-    return calculate(process2, 50, file_contents); // 5820
+pub fn result2(input: []const u8) !u32 {
+    return calculate(process2, 50, input); // 5820
 }
 
 const test_example =

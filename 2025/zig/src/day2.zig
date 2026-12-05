@@ -1,7 +1,5 @@
 const std = @import("std");
 
-const file_contents = @embedFile("assert/day2.txt");
-
 const Result = u64;
 
 var inputNum: [10]u4 = undefined;
@@ -70,12 +68,12 @@ fn calculate(comptime process: fn ([]u4) bool, input: []const u8) !Result {
     return res;
 }
 
-pub fn result1() !Result {
-    return calculate(process1, file_contents); // 20223751480
+pub fn result1(input: []const u8) !Result {
+    return calculate(process1, input); // 20223751480
 }
 
-pub fn result2() !Result {
-    return calculate(process2, file_contents); // 30260171216
+pub fn result2(input: []const u8) !Result {
+    return calculate(process2, input); // 30260171216
 }
 
 const test_example =
